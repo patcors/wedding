@@ -14,7 +14,8 @@ import GardenBankDetails from './GardenBankDetails';
 import { FallingLeaves, Petals } from './GardenDrift';
 import GardenSeasons from './GardenSeasons';
 import GardenWater, { WATER_NORMALS, createWaterTint } from './GardenWater';
-import { VALLEY_MAPS, ValleyBanks, MorningMist } from './Valley';
+import ValleyBanks from './ValleyBanks';
+import { VALLEY_MAPS, MorningMist } from './Valley';
 import GardenSky, { type SkyStyle } from './GardenSky';
 import type { PlantStyle } from './gardenPlantGeometry';
 import { preloadGardenTextures, useGardenTextures } from './gardenTextures';
@@ -85,7 +86,7 @@ export default function GardenScene({ prepare, progress, pace, paused, reduced, 
     <VoyageCamera mobile={mobile} width={width} visibleHeight={visibleHeight} />
     <GardenSeasons on={seasons} />
     <Inspectable id="sky"><GardenSky {...slot} skyStyle={skyStyle} waterTint={waterTint} seasons={seasons} /></Inspectable>
-    <ValleyBanks width={width} mobile={mobile} />
+    <ValleyBanks width={width} mobile={mobile} paused={still} />
     <MorningMist paused={still} />
     <GardenGround width={width} style={groundStyle} />
     <GardenTrees width={width} mobile={mobile} paused={still} lightTrees={lightTrees} oldTreeFirst={oldTreeFirst} />
