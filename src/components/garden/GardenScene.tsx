@@ -14,6 +14,7 @@ import GardenBankDetails from './GardenBankDetails';
 import { FallingLeaves, Petals } from './GardenDrift';
 import GardenSeasons from './GardenSeasons';
 import GardenWater, { WATER_NORMALS, createWaterTint } from './GardenWater';
+import { VALLEY_MAPS, ValleyBanks, MorningMist } from './Valley';
 import GardenSky, { type SkyStyle } from './GardenSky';
 import type { PlantStyle } from './gardenPlantGeometry';
 import { preloadGardenTextures, useGardenTextures } from './gardenTextures';
@@ -39,7 +40,7 @@ function gardenAssets({ groundStyle, rockStyle, lightTrees, oldTreeFirst = false
   const moss = rockStyle === 'moss';
   return {
     models: [OPENING_TREE_MODELS, ...moss ? [[ROCK_MODEL]] : [], ...oldTreeFirst ? [[OLD_TREE_MODEL]] : []],
-    textures: [[groundTextures(groundStyle), true], [WATER_NORMALS, true], [treeTextures(lightTrees), true],
+    textures: [[VALLEY_MAPS, true], [groundTextures(groundStyle), true], [WATER_NORMALS, true], [treeTextures(lightTrees), true],
       ...moss ? [[ROCK_TEXTURES, false]] : []] as [string[], boolean][],
   };
 }
@@ -84,6 +85,8 @@ export default function GardenScene({ prepare, progress, pace, paused, reduced, 
     <VoyageCamera mobile={mobile} width={width} visibleHeight={visibleHeight} />
     <GardenSeasons on={seasons} />
     <Inspectable id="sky"><GardenSky {...slot} skyStyle={skyStyle} waterTint={waterTint} seasons={seasons} /></Inspectable>
+    <ValleyBanks width={width} mobile={mobile} />
+    <MorningMist paused={still} />
     <GardenGround width={width} style={groundStyle} />
     <GardenTrees width={width} mobile={mobile} paused={still} lightTrees={lightTrees} oldTreeFirst={oldTreeFirst} />
     <GardenBankDetails width={width} rockStyle={rockStyle} plantStyle={plantStyle} />

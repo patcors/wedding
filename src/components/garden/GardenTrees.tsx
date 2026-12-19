@@ -7,6 +7,8 @@ import { TREE_SINK, oldTreePlacement, treePlacements, type Placement } from './g
 import { useGardenTextures } from './gardenTextures';
 import { useRiverReach } from './useRiverReach';
 import { seasonRoles, seasonalLeaves } from './GardenSeasons';
+import { useJourney } from './JourneyProvider';
+import { dawnWeight, duskWeight, valleyMist } from './Valley';
 import { dequantizeModel } from './gardenModels';
 
 const BASE = `${import.meta.env.BASE_URL}models/garden/`;
@@ -70,7 +72,7 @@ function TreeBatch({ geometry, material, depthMaterial, placements, leaves, mobi
     const instance = mesh.current;
     return () => { instance?.dispose(); };
   }, []);
-  return <instancedMesh ref={mesh} name={`ez-tree-${leaves ? 'leaves' : 'branches'}`}
+  return <instancedMesh ref={mesh} renderOrder={1} name={`ez-tree-${leaves ? 'leaves' : 'branches'}`}
     args={[geometry, material, placements.length]} customDepthMaterial={depthMaterial}
     castShadow={!placements[0]?.distant && (!leaves || !mobile)} receiveShadow />;
 }
@@ -114,6 +116,9 @@ export default function GardenTrees({ width, mobile, paused, lightTrees, oldTree
   oldTreeFirst?: boolean;
 }) {
   const models = useTreeModels();
+  const clock = useJourney();
+  const mist = useMemo(() => ({ value: 1 }), []);
+  useFrame(() => { mist.value = dawnWeight(clock.progress) + duskWeight(clock.progress); });
   // Only the palette in use downloads; the other is a Review variant. These
   // geometry-only GLBs preserve EZ-Tree's original UVs. No exporter texture flip
   // was baked in, so the maps load flipped, the source TextureLoader convention.
@@ -135,6 +140,11 @@ export default function GardenTrees({ width, mobile, paused, lightTrees, oldTree
       roughnessMap: barkRoughness, normalScale: new THREE.Vector2(.65, .65), roughness: .95 });
     const leaves = new THREE.MeshStandardMaterial({ map: leafMap,
       side: THREE.DoubleSide, alphaTest: .45, roughness: .95 });
+    for (const material of [bark, leaves]) {
+      material.blending = THREE.CustomBlending;
+      material.blendSrc = THREE.SrcAlphaFactor;
+      material.blendDst = THREE.OneMinusSrcAlphaFactor;
+    }
     const depth = new THREE.MeshDepthMaterial({ map: leafMap, alphaTest: .45,
       side: THREE.DoubleSide, depthPacking: THREE.RGBADepthPacking });
     // The same displacement in colour, reflection and shadow passes keeps the
@@ -155,14 +165,16 @@ export default function GardenTrees({ width, mobile, paused, lightTrees, oldTree
       `);
     };
     // The year turns in the leaves too (GardenSeasons.tsx), by uniforms alone.
+    bark.onBeforeCompile = shader => valleyMist(shader, mist);
     leaves.onBeforeCompile = depth.onBeforeCompile = (shader, renderer) => {
       animate(shader, renderer);
       seasonalLeaves(shader);
+      if (shader.fragmentShader.includes('vViewPosition')) valleyMist(shader, mist);
     };
     leaves.customProgramCacheKey = depth.customProgramCacheKey = () => 'garden-leaf-wind-seasons-v8';
     return { bark, leaves, depth };
     // Built once, so the meshes keep them; the palette's maps are set below.
-  }, [windTime]);
+  }, [windTime, mist]);
   useLayoutEffect(() => {
     // Reuse the same meshes, materials and wind clock; only the palette changes.
     Object.assign(materials.bark, { map: barkColor, normalMap: barkNormal, roughnessMap: barkRoughness });
@@ -174,7 +186,10 @@ export default function GardenTrees({ width, mobile, paused, lightTrees, oldTree
   useFrame((_, dt) => { if (!paused) windTime.value += Math.min(dt, .05); });
 
   const placements = useMemo(() => {
-    const all = treePlacements(width, mobile);
+    // Leave the opening clear to the ridge. Keep the island and the
+    // trees carrying the story props downstream.
+    const all = treePlacements(width, mobile).filter(p => p.type === 5 || (p.z < -12 && p.z > -181))
+      .map(p => p.z > -34 && p.type !== 5 ? { ...p, scale: p.scale * .34 } : p);
     return [0, 1, 2, 3, 5].map(type => riverChunks(all.filter(p => p.type === type)));
   }, [width, mobile]);
   const oldTree = useMemo(() => [oldTreePlacement(width, mobile)], [width, mobile]);

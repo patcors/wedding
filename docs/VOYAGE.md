@@ -306,3 +306,11 @@ Each slot is mounted from `GardenScene.tsx`; nobody needs to edit that file. `jo
 Ideas not yet built: the other eggs in the table above; the recurring coast trips and the other years' circus shows.
 
 To see a visual change, run `corepack pnpm shots` (see Tools) rather than writing a screenshot script; `--compare-url` against a review server shows what changed, frame by frame.
+
+## Valley lighting study (local POC, December 2026)
+
+Patrick asked for a working study of the water, trees and mountain scenery after seeing Sierra Water. The opening and the dock frame the existing voyage with a South Coast valley at dawn and blue hour. These are exploratory compositions on `garden-valley-poc`. The middle chapters still use the existing scenery.
+
+- `Valley.tsx` places the new gums, groves, bank planting and flowers on textured planes at fixed positions in the 3D scene. The nine WebP maps under `public/valley` were generated for the study, including the two panoramas and a pebble texture. The boats, island, jetties, old tree and camera remain 3D. The cutouts assume the current camera path, and their baked light and flat edges can show at close range.
+- `GardenSky` projects the panoramas onto the sky dome. The opening sun position is shared with the river. `GardenWater` uses the existing planar reflection, adds finer ripples, a view-dependent glimpse of the riverbed and highlights from the jetty lamps. The bed is a visual approximation. The study adds two local lights, a fill light and larger reflection targets. Check sustained performance on real phones before adopting it.
+- Run the dev server with `PUBLIC_VALLEY_PREVIEW=true` for a guest view with Review hidden and a direct `/?dock` shortcut. This switch controls preview navigation only. The artwork is active throughout this branch. Use the normal shots tool for opening, meet and dock, plus a live scroll to check parallax and the names flying to the boats.

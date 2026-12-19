@@ -295,3 +295,20 @@ html[data-garden-return=place] .garden-prototype[data-state=loading] :is(.garden
 .garden-prototype[data-state=ready][data-text=white] :is(.garden-celebrate :is(.garden-venue, .garden-date, .garden-date *), .garden-voyage.is-docked .garden-voyage-digits *) {
   text-shadow: 0 1px 2px #18202c8c, 0 0 8px #18202c73, 0 0 18px #18202c4d; }
 .garden-prototype[data-text] .garden-scroll-cue i { box-shadow: none; }
+
+/* Keep the title clear of the sun and the controls legible over the river. */
+.garden-prototype[data-state=ready][data-text=white] .garden-arrival * {
+  text-shadow: 0 2px 8px #14223473, 0 0 24px #1123385c;
+}
+.garden-prototype[data-state=ready] .garden-wash {
+  background: linear-gradient(#0a162b55, transparent 18%, transparent 78%, #09162566);
+}
+@media (max-aspect-ratio: 17/20) {
+  .garden-arrival { top: max(14%, var(--garden-header-bottom)); }
+}
+
+.garden-prototype[data-state=ready] .garden-stage::after { height: env(safe-area-inset-top, 0px); }
+
+.garden-prototype[data-state=ready][data-text=white] .garden-celebrate :is(h2, em) {
+  text-shadow: 0 2px 8px #0c0f20b0, 0 0 18px #0c0f2080;
+}

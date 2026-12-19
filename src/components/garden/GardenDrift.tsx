@@ -86,7 +86,7 @@ export function FallingLeaves({ paused, width, seasons = false }: { paused: bool
         leaf.z + Math.cos(t * .21 + leaf.phase) * .6);
       dummy.rotation.set(.6 + Math.sin(t * .7 + leaf.phase), t * .3 + leaf.phase, Math.sin(t * .4 + leaf.phase) * .65);
       // Fade at both ends of the fall so respawning never pops into view.
-      dummy.scale.setScalar(leaf.size * Math.min(1, height * 2, (11 - height) * 2));
+      dummy.scale.setScalar(THREE.MathUtils.smoothstep(clock.progress, .04, .11) * leaf.size * Math.min(1, height * 2, (11 - height) * 2));
       dummy.updateMatrix(); ref.current!.setMatrixAt(i, dummy.matrix);
     });
     ref.current.instanceMatrix.needsUpdate = true;

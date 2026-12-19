@@ -86,6 +86,7 @@ function useVoyage(scroller: RefObject<HTMLElement | null>, reduced: boolean, in
         reopen.current = placeToReopen(sessionStorage.getItem(PLACE_KEY));
         sessionStorage.removeItem(PLACE_KEY);
       } catch { reopen.current = null; }
+      if (import.meta.env.DEV && import.meta.env.PUBLIC_VALLEY_PREVIEW === 'true' && new URLSearchParams(location.search).has('dock')) reopen.current = 1;
       if (reopen.current !== null) place.current = reopen.current;
     }
     setTop(scrollFor(place.current, span()));
@@ -340,7 +341,7 @@ class CanvasFallback extends Component<{ children: ReactNode; onError: () => voi
 // Guests with slow connections are offered the details after this long.
 const SKIP_AFTER = 10000;
 
-const REVIEW = import.meta.env.DEV;
+const REVIEW = import.meta.env.DEV && import.meta.env.PUBLIC_VALLEY_PREVIEW !== 'true';
 if (REVIEW) void import('./gardenReview.css');
 // Dev only: the monogram, the panel's × and the Review tab hide and show the
 // Review panel, remembered across reloads.

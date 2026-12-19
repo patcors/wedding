@@ -117,14 +117,14 @@ export function jettyLantern(width = 1) {
 // head along the bank, on piles, with a lantern post. Amelia's has a single
 // bollard and her lantern at the head's downstream corner, its post caps
 // painted her teal; Patrick's is longer, with a bollard at each end of the
-// head and his lantern back by the bank, its caps his yellow. `along` runs
+// head and his lantern by the head, its caps his yellow. `along` runs
 // from the bank out over the water, `z` along the bank from the jetty's middle.
 // Things on the head are placed by z as a share of its length; the lantern is
 // [z, along], with along < 0 on the landing and otherwise at the head's edge.
 export const LAUNCH_DECK = .28;
 const LAUNCH_STYLE: Record<number, { cap: string; bollards: number[]; posts: number[]; lantern: [number, number] }> = {
   [-1]: { cap: '#86aaa1', bollards: [-.28], posts: [.42], lantern: [-.46, 1] },
-  [1]: { cap: '#e0c87f', bollards: [-.4, .4], posts: [], lantern: [.17, -.3] },
+  [1]: { cap: '#e0c87f', bollards: [-.4, .4], posts: [], lantern: [.27, 1] },
 };
 type LaunchJetty = ReturnType<typeof launchJetties>[number];
 const launchStyle = (jetty: LaunchJetty) => LAUNCH_STYLE[jetty.side];
@@ -167,10 +167,9 @@ export function launchJettyGeometry(width = 1) {
     }
     for (const z of style.posts) pile(onHead(jetty, .05), z * jetty.head, LAUNCH_DECK + .12, style.cap);
     for (const z of style.bollards) add(new THREE.CylinderGeometry(.045, .055, .14, 8), onHead(jetty, .14), LAUNCH_DECK + .07, z * jetty.head, '#5d5142');
-    // The lantern's post, with a little dark hood over where the light hangs.
+    // The hood is in JettyLamp, shared with the lamp at the dock.
     const [z, along] = style.lantern, at = along < 0 ? along : onHead(jetty, .12);
     pile(at, z * jetty.head, LAUNCH_DECK + .62);
-    add(new THREE.ConeGeometry(.07, .07, 6), at, LAUNCH_DECK + .7, z * jetty.head, '#4a4036');
   }
   const geometry = mergeGeometries(parts);
   parts.forEach(part => part.dispose());
@@ -181,7 +180,7 @@ export function launchJettyGeometry(width = 1) {
 export function launchLanterns(width = 1) {
   return launchJetties(width).map(jetty => {
     const [z, along] = launchStyle(jetty).lantern, at = along < 0 ? along : onHead(jetty, .12);
-    return new THREE.Vector3(jetty.x - jetty.side * at, LAUNCH_DECK + .63, jetty.z + z * jetty.head);
+    return new THREE.Vector3(jetty.x - jetty.side * at, LAUNCH_DECK + .71, jetty.z + z * jetty.head);
   });
 }
 

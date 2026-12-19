@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { dawnWeight, duskWeight, useValleyTextures } from './Valley';
 import { Water } from 'three/addons/objects/Water.js';
 import { riverCenter, bankEdge, channelOffset, islandHalfWidth, rockHalfWidth, RIVER_REACH, VOYAGE } from './gardenGeometry';
 import { plantSites } from './gardenPlantGeometry';
 import { BoatWakes, PaperBoat } from './PaperBoat';
 import { BOAT_MARGIN, BoatSimulation, type BoatBody, type BoatLaunch, type Stem } from './boatPhysics';
 import { useGardenTextures } from './gardenTextures';
-import { jettyStems, launchJettyStems, underJetty, underLaunchJetty } from './voyageDock';
-import { mooredStems } from './storyBoats';
+import { jettyLantern, launchLanterns, jettyStems, launchJettyStems, underJetty, underLaunchJetty } from './voyageDock';
+import { castingOff, mooredStems } from './storyBoats';
 import { guestBoatStems } from './guestBoat';
 import { rememberedNames } from './GuestBoat';
 import { bridgeStems, onPoint, pointStems } from './eggs/harbour';
@@ -27,8 +28,8 @@ const boatRiver = { center: riverCenter, halfWidth: bankEdge, island: midRiver, 
 
 // The water's colour and sun glint. GardenSky owns them and may change them
 // every frame; the water copies them in each frame.
-export type WaterTint = { water: THREE.Color; glint: THREE.Color };
-export const createWaterTint = (): WaterTint => ({ water: new THREE.Color('#b5bca6'), glint: new THREE.Color('#fff9e9') });
+export type WaterTint = { direction: THREE.Vector3; water: THREE.Color; glint: THREE.Color };
+export const createWaterTint = (): WaterTint => ({ direction: new THREE.Vector3(), water: new THREE.Color('#b5bca6'), glint: new THREE.Color('#fff9e9') });
 
 // Where the planted reeds and cattails stand in open water.
 function reedStems(width: number, mobile: boolean): Stem[] {
@@ -101,25 +102,86 @@ export default function GardenWater({ paused, width, mobile, reeds, launchReques
     event.stopPropagation();
     launch(x, z);
   };
+  const { bed } = useValleyTextures();
   const [normals] = useGardenTextures(WATER_NORMALS);
   const water = useMemo(() => {
+    bed.wrapS = bed.wrapT = THREE.MirroredRepeatWrapping;
     normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
     // Beyond both ends of the planted river, and wide enough for the bend.
     const length = RIVER_REACH.from - RIVER_REACH.to + 160;
     const object = new Water(new THREE.PlaneGeometry(300, length), {
-      textureWidth: 512, textureHeight: 512,
+      textureWidth: mobile ? 512 : 1024, textureHeight: mobile ? 1024 : 640,
       waterNormals: normals, waterColor: tint.water, sunColor: tint.glint,
       sunDirection: new THREE.Vector3(-.5, .8, -.2).normalize(),
       distortionScale: .65, fog: true,
     });
+    const material = object.material;
+    material.uniforms.launchLights = { value: launchLanterns(width) };
+    material.uniforms.lit = { value: 1 };
+    material.uniforms.lantern = { value: jettyLantern(width) };
+    material.uniforms.bed = { value: bed };
+    material.uniforms.dusk = { value: 0 };
+    material.uniforms.dawn = { value: 1 };
+    material.fragmentShader = material.fragmentShader
+      .replace('uniform float size;', `
+        uniform float size;
+        uniform float dawn, dusk, lit;
+        uniform vec3 lantern, launchLights[2];
+        uniform sampler2D bed;
+        vec3 lampGlint(vec3 lamp, vec3 N, vec3 toEye) {
+          vec3 bisector = normalize(toEye + normalize(lamp));
+          vec2 deviation = (N.xz - bisector.xz) * vec2(1.65, .64);
+          return vec3(5.,1.85,.28) * exp(-85. * dot(deviation,deviation)) / (1. + dot(lamp,lamp)*.1);
+        }
+      `)
+      .replace('worldPosition.xz * size', 'worldPosition.xz * size * mix(vec2(1.), vec2(.68, 2.3), dawn + dusk)')
+      .replace('vec3 outgoingLight = albedo;', `
+        vec3 outgoingLight = albedo;
+        if (dawn + dusk > 0.) {
+          // At sunrise, broad calm reflections with a broken, narrow path
+          // of light on the small wave facets pointing towards the sun.
+          vec2 ripples = getNoise(worldPosition.xz * vec2(16., 55.)).xy;
+          vec2 p = worldPosition.xz * vec2(3., 21.);
+          ripples.y += .091 * sin(p.y + time * 3. + sin(p.x * 1.61 + time) * 1.18)
+            + .06 * sin(p.y * 2.13 - time*2. + p.x + noise.y * 12.);
+          vec3 N = normalize(vec3(noise.x * .21 + ripples.x * .61, 1., noise.y * .31 + ripples.y * .94));
+          vec2 offset = N.xz * vec2(.035, .106) * min(1., 20. / distance);
+          vec3 mirrored = texture2D(mirrorSampler, mirrorCoord.xy / mirrorCoord.w + offset).rgb;
+          vec3 halfWay = normalize(eyeDirection + sunDirection);
+          vec2 slope = (halfWay.xz - N.xz) * vec2(1.27, .56);
+          float sparkle = exp(-dot(slope, slope) * 228.);
+          float fresnel = .26 + .64 * pow(1. - clamp(dot(N, eyeDirection), 0., 1.), 2.);
+          vec3 jade = vec3(.009, .038, .039) * (.8 + noise.y * .4);
+          vec2 bedUV = worldPosition.xz * .42 + N.xz * .13;
+          vec3 stones = texture2D(bed, bedUV).rgb;
+          float shallows = smoothstep(.26, .56, eyeDirection.y);
+          jade += stones * vec3(.66,.71,.64) * shallows;
+          vec3 morning = mix(jade, mirrored * vec3(.73,.71,.59), fresnel);
+          // Low sunlight grazing the surface, with small, brighter glints.
+          float glow = exp(-dot(slope,slope)*18.);
+          morning += vec3(.35,.16,.055) * glow;
+          morning += vec3(5., 2.5, .75) * sparkle;
+          vec3 twilight = vec3(.008,.013,.032) + mirrored * (fresnel + .16);
+          twilight += lampGlint(lantern - worldPosition.xyz, N, eyeDirection);
+          if (lit > 0.) {
+            morning += lit * (lampGlint(launchLights[0] - worldPosition.xyz, N, eyeDirection)
+                            + lampGlint(launchLights[1] - worldPosition.xyz, N, eyeDirection));
+          }
+          outgoingLight = mix(mix(albedo, morning, dawn), twilight, dusk);
+        }
+      `);
     object.rotation.x = -Math.PI / 2;
     object.position.set(0, 0, (RIVER_REACH.from + RIVER_REACH.to) / 2);
     object.material.uniforms.size.value = 5;
     object.material.uniforms.time.value = 24;
     return object;
-  }, [normals, tint]);
+  }, [normals, bed, tint, mobile, width]);
   useFrame((_, dt) => {
     const uniforms = water.material.uniforms;
+    uniforms.lit.value = 1 - castingOff(clock.progress);
+    uniforms.dusk.value = duskWeight(clock.progress);
+    uniforms.dawn.value = dawnWeight(clock.progress);
+    uniforms.sunDirection.value.copy(tint.direction);
     uniforms.waterColor.value.copy(tint.water);
     uniforms.sunColor.value.copy(tint.glint);
     if (!paused) uniforms.time.value += Math.min(dt, .05) * .22;

@@ -71,6 +71,11 @@ const devMist = import.meta.env.DEV && opening(MIST_DAWN);
         } catch (e) {}
       })();
     </script>
+    {import.meta.env.DEV && import.meta.env.PUBLIC_VALLEY_PREVIEW === 'true' && <script is:inline>
+      if (new URLSearchParams(location.search).has('dock')) {
+        document.documentElement.dataset.gardenReturn = 'place';
+      }
+    </script>}
     <style is:global>@view-transition { navigation: auto; } html { background: var(--garden-page); } body { margin: 0; } ::selection { background: #b9c2a7; color: #30382e; }</style>
     {devMist && <script is:inline define:vars={{ devMist }}>
       // Dev only: Safari colours its status bar and toolbar from the page at

@@ -7,11 +7,13 @@
 // trees that hides it until the bend are planted with the rest in
 // GardenTrees, which shares their bark, leaves and wind.
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROUTE } from './journey';
 import { VOYAGE, riverCenter, voyageLandmarks } from './gardenGeometry';
 import { berth, boatScale, castingOff } from './storyBoats';
+import { duskWeight } from './Valley';
 import { lampsAt } from './skyCycle';
 import { useGroundMaterial } from './GardenGround';
 import { plantMaterial } from './GardenPlants';
@@ -34,7 +36,9 @@ function IslandPlants({ kind, width, mobile, wind }: { kind: IslandPlant; width:
     sites.forEach((site, i) => {
       dummy.position.set(site.x, site.y, site.z);
       dummy.rotation.set(0, site.angle, 0);
-      dummy.scale.setScalar(site.scale);
+      const taper = THREE.MathUtils.smoothstep(site.z, -1, 5);
+      const scale = kind === 'reed' ? .73 + .25 * Math.sin(site.z * 3 + site.x * 2) - taper * .36 : kind === 'cattail' ? 1 - taper * .6 : 1;
+      dummy.scale.setScalar(site.scale * scale);
       dummy.updateMatrix();
       mesh.current!.setMatrixAt(i, dummy.matrix);
       mesh.current!.setColorAt(i, color.setRGB(site.tint, site.tint, site.tint * .96));
@@ -112,10 +116,31 @@ function glowTexture() {
 
 const UNLIT = new THREE.Color('#5f5446'), LIT = new THREE.Color('#ffd9a8');
 
-// The jetty, and warm festoon lights in the old tree and a lantern on the
-// jetty that come on as dusk falls over the dock. The lights are emissive,
-// with a soft glow around each, rather than real lights, which would cost
-// every material in the scene.
+// The lamp case around the jetty bulb. Its four uprights taper slightly
+// towards the base, with a copper-coloured cap and a little finial.
+function JettyLamp({ at, scale = 1 }: { at: THREE.Vector3; scale?: number }) {
+  const frame = useMemo(() => {
+    const parts = [
+      new THREE.CylinderGeometry(.16, .145, .038, 4).translate(0, -.104, 0),
+      new THREE.CylinderGeometry(.054, .19, .09, 4).translate(0, .168, 0),
+      new THREE.SphereGeometry(.035, 8, 6).translate(0, .232, 0),
+    ];
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2;
+      parts.push(new THREE.CylinderGeometry(.012, .009, .24, 6)
+        .translate(.136 * Math.cos(angle), .014, .136 * Math.sin(angle)));
+    }
+    const result = mergeGeometries(parts);
+    parts.forEach(part => part.dispose());
+    return result;
+  }, []);
+  useEffect(() => () => frame.dispose(), [frame]);
+  return <mesh position={at} scale={scale} rotation-y={.33} geometry={frame}>
+    <meshStandardMaterial color="#65442c" roughness={.56} metalness={.52} />
+  </mesh>;
+}
+
+// Festoon bulbs share a glow texture. LanternLight lights the wood and bank.
 function Dock({ width, mobile }: SlotProps) {
   const clock = useJourney();
   const group = useRef<THREE.Group>(null);
@@ -123,7 +148,10 @@ function Dock({ width, mobile }: SlotProps) {
   const { wire, bulbs } = useMemo(() => {
     const strands = festoonStrands(width, mobile ? OLD_TREE_SCALE.mobile : OLD_TREE_SCALE.desktop);
     const wire: number[] = [], bulbs: THREE.Vector3[] = [jettyLantern(width)];
-    for (const [a, b] of strands) {
+    // Hang the strands above the invitation on the wider composition.
+    const lift = mobile ? -.94 : 2.35;
+    for (const [from, to] of strands) {
+      const a = from.clone().setY(from.y + lift), b = to.clone().setY(to.y + lift);
       const points = sagPoints(a, b, FESTOON.sag, FESTOON.spacing / 2);
       points.forEach((point, i) => {
         if (i) wire.push(...points[i - 1].toArray(), ...point.toArray());
@@ -137,7 +165,7 @@ function Dock({ width, mobile }: SlotProps) {
   const materials = useMemo(() => ({
     wire: new THREE.LineBasicMaterial({ color: '#3b342b' }),
     bulb: new THREE.MeshBasicMaterial({ color: UNLIT.clone(), toneMapped: false }),
-    glow: new THREE.PointsMaterial({ map: glow, size: mobile ? .75 : .95, transparent: true, opacity: 0,
+    glow: new THREE.PointsMaterial({ map: glow, size: mobile ? .62 : 1.12, transparent: true, opacity: 0,
       depthWrite: false, blending: THREE.AdditiveBlending, color: LIT, toneMapped: false }),
   }), [glow, mobile]);
   useEffect(() => () => { jetty.dispose(); glow.dispose(); Object.values(materials).forEach(m => m.dispose()); }, [jetty, glow, materials]);
@@ -170,6 +198,7 @@ function Dock({ width, mobile }: SlotProps) {
     <mesh name="voyage-jetty" geometry={jetty} castShadow receiveShadow>
       <meshStandardMaterial vertexColors roughness={.95} />
     </mesh>
+    <JettyLamp at={bulbs[0]} />
     <lineSegments geometry={wireGeometry} material={materials.wire} />
     <instancedMesh ref={bulbMesh} key={bulbs.length} args={[undefined, materials.bulb, bulbs.length]}>
       <sphereGeometry args={[.055, 8, 6]} />
@@ -187,11 +216,13 @@ function Launch({ width, mobile }: SlotProps) {
   const jetties = useMemo(() => launchJettyGeometry(width), [width]);
   // The hulls' bow and stern ends, a little in from the tips, in world units.
   const tied = useMemo(() => mooringLines(width, side => ({ x: riverCenter(ROUTE.start, width) + side * berth(width) * boatScale(width), z: ROUTE.start }), -.62, .55), [width]);
-  const lanterns = useMemo(() => new THREE.BufferGeometry().setFromPoints(launchLanterns(width)), [width]);
+  const lamps = useMemo(() => launchLanterns(width), [width]);
+  const lanterns = useMemo(() => new THREE.BufferGeometry().setFromPoints(lamps), [lamps]);
+
   const glow = useMemo(glowTexture, []);
   const materials = useMemo(() => ({
-    bulb: new THREE.PointsMaterial({ color: LIT, size: .07, toneMapped: false }),
-    glow: new THREE.PointsMaterial({ map: glow, size: mobile ? .5 : .6, transparent: true, opacity: 0,
+    bulb: new THREE.PointsMaterial({ color: LIT, size: .23, toneMapped: false }),
+    glow: new THREE.PointsMaterial({ map: glow, size: mobile ? 1.5 : 2.2, transparent: true, opacity: 0,
       depthWrite: false, blending: THREE.AdditiveBlending, color: LIT, toneMapped: false }),
   }), [glow, mobile]);
   useEffect(() => () => { jetties.dispose(); tied.dispose(); lanterns.dispose(); glow.dispose(); Object.values(materials).forEach(m => m.dispose()); }, [jetties, tied, lanterns, glow, materials]);
@@ -199,7 +230,7 @@ function Launch({ width, mobile }: SlotProps) {
     const away = castingOff(clock.progress);
     if (lines.current) lines.current.visible = away === 0;
     materials.bulb.color.copy(UNLIT).lerp(LIT, 1 - away);
-    materials.glow.opacity = (1 - away) * .55;
+    materials.glow.opacity = (1 - away) * .95;
   });
   useRiverReach(group, useMemo(() => [{ z: ROUTE.start + 2 }, { z: ROUTE.start - 2 }], []));
   return <group ref={group} name="voyage-launch">
@@ -209,13 +240,46 @@ function Launch({ width, mobile }: SlotProps) {
     <mesh ref={lines} geometry={tied}>
       <meshStandardMaterial color="#cbbd9c" roughness={1} />
     </mesh>
+    {lamps.map((lamp, i) => <JettyLamp key={i} at={lamp} scale={.82} />)}
     <points geometry={lanterns} material={materials.bulb} />
     <points geometry={lanterns} material={materials.glow} renderOrder={1} />
   </group>;
 }
 
+// Keep the number of lights constant to avoid recompiling the scene's
+// shaders on the way past the jetties. At dusk the pair lights the dock.
+function LanternLight({ width }: { width: number }) {
+  const clock = useJourney();
+  const lamps = useMemo(() => launchLanterns(width), [width]);
+  const { tree } = voyageLandmarks(width);
+  const jetty = useMemo(() => jettyLantern(width), [width]);
+  const left = useRef<THREE.PointLight>(null), right = useRef<THREE.PointLight>(null);
+  useFrame(() => {
+    if (!left.current || !right.current) return;
+    const evening = duskWeight(clock.progress);
+    if (evening > 0) {
+      left.current.position.copy(jetty);
+      left.current.intensity = 10.5 * evening;
+      left.current.distance = 5;
+      right.current.position.set(tree.x - 2.2, 3.5, tree.z + 1.5);
+      right.current.intensity = 28 * evening;
+      right.current.distance = 7;
+    } else {
+      left.current.position.copy(lamps[0]);
+      right.current.position.copy(lamps[1]);
+      left.current.distance = right.current.distance = 3;
+      left.current.intensity = right.current.intensity = 2.2 * (1 - castingOff(clock.progress));
+    }
+  });
+  return <>
+    <pointLight ref={left} color="#ffba6a" />
+    <pointLight ref={right} color="#ffae60" />
+  </>;
+}
+
 export default function VoyageWorld(props: SlotProps) {
   return <group name="voyage-world">
+    <LanternLight width={props.width} />
     <Launch {...props} />
     <Island {...props} />
     <Rock {...props} />
